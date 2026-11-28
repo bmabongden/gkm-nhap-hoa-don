@@ -1,6 +1,6 @@
 # GKM_HoaDonNhapHang
 
-App Windows độc lập "GKM - Nhập Hóa Đơn" cho Gia Khánh Motor: kéo thả 1 hóa đơn Excel (.xlsx/.xls), xem trước, nút Làm mới, xuất file `.xlsx` đúng `MauFileNhapHang.xlsx`; tự xác định đơn vị đơn giá. Có nút Cập nhật online qua kho GitHub. File nhiều toa thì mỗi toa xuất một file. Đọc đúng số dù NCC dùng dấu . hay ,. Hóa đơn có % giảm giá thì nhập giá gốc kèm %. Chiết khấu cả hóa đơn chia vào % từng dòng; cảnh báo khi xuất lại hóa đơn đã xuất; bản cập nhật có chữ ký số. Bản chính thức 1.9.1 (19/11/2026): đổi khóa chữ ký số, phát hành tự động khi gộp vào main.
+App Windows độc lập "GKM - Nhập Hóa Đơn" cho Gia Khánh Motor: kéo thả 1 hóa đơn Excel (.xlsx/.xls), xem trước, nút Làm mới, xuất file `.xlsx` đúng `MauFileNhapHang.xlsx`; tự xác định đơn vị đơn giá. Có nút Cập nhật online qua kho GitHub. File nhiều toa thì mỗi toa xuất một file. Đọc đúng số dù NCC dùng dấu . hay ,. Hóa đơn có % giảm giá thì nhập giá gốc kèm %. Chiết khấu cả hóa đơn chia vào % từng dòng; cảnh báo khi xuất lại hóa đơn đã xuất; bản cập nhật có chữ ký số. Bản chính thức 1.9.2 (28/11/2026): hàng tặng ghi bằng số tiền Giảm giá (KiotViet) nay thành giảm giá 100% thay vì bị tính tiền; lấy ngày đặt tên file từ tên file KiotViet. Từ 1.9.1 phát hành tự động khi gộp vào main.
 
 - Dùng: chép thư mục này vào `E:\GKM_HoaDonNhapHang`, bấm đúp `app\GKM_NhapHoaDon.exe`. Xem `docs\HUONG_DAN.md`.
 - Kiểm tra: `app\KiemTraMau.bat`. Kết quả kiểm thử đã làm: `docs\KIEM_THU.md` (kèm phần chưa kiểm chứng trên Windows thật).

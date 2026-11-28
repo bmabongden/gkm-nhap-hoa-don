@@ -18,7 +18,7 @@ import (
 	"gkm/internal/update"
 )
 
-const version = "1.9.1"
+const version = "1.9.2"
 
 //go:embed template.xlsx
 var embeddedTemplate []byte
@@ -210,7 +210,7 @@ func runCLI(lg *log.Logger, root, out string, files []string) int {
 		g, _, err := core.ReadGridAny(data)
 		var parts []*core.Parsed
 		if err == nil {
-			parts, err = core.ParseAll(g, core.Options{})
+			parts, err = core.ParseAll(g, core.Options{SourceName: filepath.Base(f)})
 		}
 		if err != nil {
 			fmt.Printf("LỖI  %s: %v\n", filepath.Base(f), err)

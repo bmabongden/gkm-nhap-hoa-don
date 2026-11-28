@@ -25,6 +25,9 @@ const (
 type Options struct {
 	// PriceScale: 0 = tự xác định; 1 = đồng; 1000 = hóa đơn ghi nghìn đồng.
 	PriceScale float64
+	// SourceName là tên file hóa đơn; chỉ dùng để lấy ngày đặt tên file khi trong hóa đơn không có ngày
+	// (KiotViet xuất Excel ghi ngày xuất trong tên file: ChiTietHoaDon_HD048484_KV28112026-112211-786.xlsx).
+	SourceName string
 }
 
 var ProfileNames = map[string]string{
@@ -109,6 +112,8 @@ type Parsed struct {
 	Part   string
 	PartNo int
 	PartOf int
+	// NameDate (ddMMyyyy) là ngày lấy từ tên file hóa đơn, chỉ để đặt tên file xuất khi hóa đơn không có ngày.
+	NameDate string
 	// NameSuffix thêm vào tên file khi hai toa trong cùng file trùng tên.
 	NameSuffix string
 	// InvoiceCK là % chiết khấu cả hóa đơn đã chia vào cột Giảm giá (%) của từng dòng (0 nếu không có).
@@ -129,6 +134,7 @@ type OutRow struct {
 
 type colMap struct {
 	stt, code, name, unit, qty, price, amount, ck, net, brand, soCt, ngayCt int
+	sale, disc                                                              int // "Giá bán" (đã trừ giảm giá) và "Giảm giá" (số tiền/đơn vị) khi hóa đơn có cả "Đơn giá" (KiotViet)
 	blockStart                                                              int // mẫu F: dòng tiêu đề của bảng liền trước (0 nếu không có)
 }
 
@@ -364,6 +370,18 @@ func ParseWith(g *Grid, opt Options) (*Parsed, error) {
 	if cm.amount == 0 {
 		cm.amount = inferAmountCol(g, hr, cm)
 	}
+	// KiotViet: "Giảm giá %" có thể để 0 trong khi "Giảm giá" (số tiền) và "Giá bán" mới cho biết dòng được giảm
+	// (hàng tặng: Giảm giá = Đơn giá, Giá bán = 0). Chỉ đọc khi "Đơn giá" là cột giá gốc riêng (Khiêm 28/11/2026).
+	if raw["đơn giá"] > 0 && canon["price"] == raw["đơn giá"] {
+		if c := raw["giá bán"]; c > 0 && c != cm.price {
+			cm.sale = c
+		}
+		if c := raw["giảm giá"]; c > 0 && c != cm.ck && c != cm.price {
+			cm.disc = c
+		}
+	}
+	usesCK := cm.ck > 0 || cm.sale > 0 || cm.disc > 0
+	var derivedSTT []string
 	if cm.qty == 0 || cm.price == 0 {
 		var miss []string
 		if cm.qty == 0 {
@@ -438,6 +456,13 @@ func ParseWith(g *Grid, opt Options) (*Parsed, error) {
 			p.Items = append(p.Items, it)
 			continue
 		}
+		if cm.sale > 0 || cm.disc > 0 {
+			if ok, warn := deriveAmountDiscount(&it, g, cm); ok {
+				derivedSTT = append(derivedSTT, stt)
+			} else if warn != "" {
+				p.Warnings = append(p.Warnings, fmt.Sprintf("Dòng STT %s (%s): %s", stt, it.Code, warn))
+			}
+		}
 		switch {
 		case mode == "exchange":
 			it.Kind = KindExchange
@@ -468,7 +493,7 @@ func ParseWith(g *Grid, opt Options) (*Parsed, error) {
 		default:
 			it.Kind = KindNormal
 		}
-		if ckv, ok := it.CK.Float(); ok && cm.ck > 0 && it.Kind == KindNormal {
+		if ckv, ok := it.CK.Float(); ok && usesCK && it.Kind == KindNormal {
 			switch {
 			case ckv >= 100:
 				it.Kind = KindPromo // giảm 100%: hàng tặng, vẫn ghi giá gốc và 100% như hóa đơn
@@ -520,7 +545,14 @@ func ParseWith(g *Grid, opt Options) (*Parsed, error) {
 	}
 	// Kiểm chứng "đơn giá là giá gốc, chưa trừ % giảm": phải khớp với cột giá sau giảm (Giá NET) hoặc với thành tiền đã trừ.
 	// Không kiểm chứng được thì cảnh báo, vì nếu đơn giá trên hóa đơn đã trừ rồi mà vẫn ghi % thì nhập kho sẽ bị trừ hai lần.
-	if cm.ck > 0 {
+	if len(derivedSTT) > 0 {
+		list := derivedSTT
+		if len(list) > 8 {
+			list = append(append([]string{}, list[:8]...), "...")
+		}
+		p.Notes = append(p.Notes, Check{"Giảm giá ghi bằng số tiền", LevelOK, fmt.Sprintf("%d dòng có cột %% giảm giá bằng 0 nhưng cột Giảm giá (số tiền) và Giá bán cho thấy dòng được giảm (hàng tặng, khuyến mại...); app đã đổi ra %% giảm giá (STT %s) và ghi giá gốc kèm %% đó, nên dòng tặng không bị tính tiền", len(derivedSTT), strings.Join(list, ", "))})
+	}
+	if usesCK {
 		var unsure []string
 		for _, it := range p.Items {
 			ck, ok := it.CK.Float()
@@ -572,6 +604,9 @@ func ParseWith(g *Grid, opt Options) (*Parsed, error) {
 		}
 	}
 	p.Meta = readMeta(g, p.Profile, cm, hr)
+	if d, ok := dateFromFileName(opt.SourceName); ok {
+		p.NameDate = d
+	}
 	if p.Meta.So == "" {
 		// hóa đơn KiotViet xuất Excel: số hóa đơn nằm trong tên sheet "ChiTietHoaDon_HD086017_..."
 		if m := reKVSheet.FindStringSubmatch(g.Sheet); m != nil {
@@ -1014,6 +1049,8 @@ func (p *Parsed) SuggestedName() string {
 	ngay := "khongngay"
 	if d, m, y, ok := dateParts(p.Meta.Ngay); ok {
 		ngay = d + m + y
+	} else if p.NameDate != "" {
+		ngay = p.NameDate
 	}
 	return fmt.Sprintf("NhapHang_%s_%s%s.xlsx", ten, ngay, p.NameSuffix)
 }
@@ -1071,4 +1108,74 @@ func cleanCtl(s string) string {
 		}
 		return r
 	}, s)
+}
+
+var reKVFileDate = regexp.MustCompile(`(?i)_KV(\d{2})(\d{2})(\d{4})(?:[-_.]|$)`)
+
+// dateFromFileName lấy ngày xuất từ tên file KiotViet ("..._KV28112026-112211-786.xlsx" là 28/11/2026).
+func dateFromFileName(name string) (string, bool) {
+	m := reKVFileDate.FindStringSubmatch(name)
+	if m == nil {
+		return "", false
+	}
+	d, _ := strconv.Atoi(m[1])
+	mo, _ := strconv.Atoi(m[2])
+	y, _ := strconv.Atoi(m[3])
+	if d < 1 || d > 31 || mo < 1 || mo > 12 || y < 2000 || y > 2100 {
+		return "", false
+	}
+	return m[1] + m[2] + m[3], true
+}
+
+// deriveAmountDiscount đổi "Giảm giá" ghi bằng số tiền (hoặc Giá bán thấp hơn Đơn giá) thành % giảm giá của dòng,
+// khi cột % giảm giá bằng 0/trống. Chỉ chấp nhận khi đối chiếu được với Giá bán hoặc Thành tiền; không thì trả cảnh báo.
+func deriveAmountDiscount(it *Item, g *Grid, cm colMap) (bool, string) {
+	if v, ok := it.CK.Float(); ok && v > 0 {
+		return false, "" // đã có % giảm giá riêng
+	}
+	pr, ok := parseMoney(it.PriceRaw)
+	if !ok || pr <= 0 {
+		return false, ""
+	}
+	tol := math.Max(1, pr*0.002)
+	var sale, disc float64
+	saleOK, discOK := false, false
+	if cm.sale > 0 {
+		sale, saleOK = g.At(it.Row, cm.sale).Float()
+	}
+	if cm.disc > 0 {
+		disc, discOK = g.At(it.Row, cm.disc).Float()
+		discOK = discOK && disc > 0
+	}
+	if !discOK && saleOK && sale < pr-tol {
+		disc, discOK = pr-sale, true
+	}
+	if !discOK {
+		return false, ""
+	}
+	q, qok := it.Qty.Float()
+	a, aok := it.Amount.Float()
+	verify := func(d float64) bool {
+		if saleOK && math.Abs(pr-d-sale) <= tol {
+			return true
+		}
+		return aok && qok && q > 0 && math.Abs(a/q-(pr-d)) <= tol
+	}
+	d := disc
+	if !verify(d) {
+		if qok && q > 0 && verify(disc/q) { // "Giảm giá" ghi tổng tiền của dòng
+			d = disc / q
+		} else {
+			return false, fmt.Sprintf("có Giảm giá (số tiền) %s nhưng cột %% giảm giá bằng 0 và không đối chiếu được với Giá bán/Thành tiền, nên app không ghi %% giảm giá. Cần kiểm tra, kẻo dòng được giảm hoặc tặng bị tính đủ tiền.", vnNum(disc))
+		}
+	}
+	pct := math.Round(d/pr*100*100) / 100
+	if pct <= 0 || pct > 100 {
+		return false, fmt.Sprintf("Giảm giá (số tiền) %s so với đơn giá %s cho %s%% giảm giá bất thường. Cần kiểm tra.", vnNum(disc), vnNum(pr), vnNum(pct))
+	}
+	it.CK = pctCell(pct)
+	if saleOK {
+		it.Net = g.At(it.Row, cm.sale)
+	}
+	return true, ""
 }
