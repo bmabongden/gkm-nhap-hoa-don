@@ -1,7 +1,6 @@
 package server
 
 import (
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -17,8 +16,6 @@ import (
 
 	"gkm/internal/update"
 )
-
-var testPriv = ed25519.NewKeyFromSeed([]byte("gkm-test-seed-0123456789abcdefgh"))
 
 type noPlat struct{}
 
@@ -108,8 +105,7 @@ func TestUpdateFlow(t *testing.T) {
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/acme/gkm/contents/update/latest.json":
-			_ = json.NewEncoder(w).Encode(map[string]any{"version": "1.6.0", "sha256": hex.EncodeToString(sum[:]), "size": len(newExe), "notes": "bản thử",
-				"sig": update.Sign(testPriv, "1.6.0", hex.EncodeToString(sum[:]), int64(len(newExe)))})
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": "1.6.0", "sha256": hex.EncodeToString(sum[:]), "size": len(newExe), "notes": "bản thử"})
 		case "/repos/acme/gkm/contents/update/GKM_NhapHoaDon.exe":
 			_, _ = w.Write(newExe)
 		default:
@@ -124,7 +120,6 @@ func TestUpdateFlow(t *testing.T) {
 	a.Updater.BaseURL = gh.URL
 	a.Updater.ExePath = func() (string, error) { return exe, nil }
 	a.Updater.Smoke = func(string, string) error { return nil }
-	a.Updater.PublicKey = testPriv.Public().(ed25519.PublicKey)
 	h := a.Handler()
 
 	// chưa nhập kho

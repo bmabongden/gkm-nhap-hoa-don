@@ -198,3 +198,9 @@ Khiêm báo (hóa đơn KiotViet `ChiTietHoaDon_HD048484_KV28112026-112211-786.x
 - Kết quả giữ quy tắc 1.8.2 cho dòng giảm 100%: ghi **giá gốc và Giảm giá (%) = 100** (tiền = 0), xếp loại khuyến mại. Hóa đơn HD048484: 11 dòng thường + 5 dòng tặng, tổng sau giảm 7.088.600 đ khớp hóa đơn.
 - **Tên file**: hóa đơn KiotViet không có ngày trong sheet, nhưng tên file có `_KV<ddMMyyyy>-<hhmmss>`; ngày này (ngày xuất file) chỉ dùng để đặt tên, không đưa vào dấu vân tay chống xuất trùng. Hóa đơn HD048484 ra `NhapHang_HD048484_28112026.xlsx` thay vì `..._khongngay.xlsx`. Mẫu 9 (không có ngày) vẫn `khongngay`.
 - Mẫu thử: `samples/Mau 10 - KiotViet hang tang HD048484_KV28112026-112211-786.xlsx`.
+
+## 20. Cập nhật 29/11/2026: bỏ chữ ký số bản cập nhật (app 1.9.3)
+
+- Khiêm chọn bỏ khóa ký ("đưa thẳng lên git"). Từ 1.9.3 app không kiểm tra trường `sig` trong `update/latest.json`; vẫn kiểm tra SHA-256, kích thước, dạng file Windows và chạy thử `-version`.
+- Phát hành: PR nâng `const version`, bấm Merge, GitHub Actions build và đưa `update/` lên. Không cần khóa. Nếu repo có secret `GKM_SIGN_KEY` thì vẫn ký thêm để máy đang chạy 1.9.0-1.9.2 tự lên 1.9.3; không có thì các máy đó phải chép đè file .exe một lần.
+- Bù lại: bảo vệ tài khoản GitHub bằng đăng nhập hai bước.

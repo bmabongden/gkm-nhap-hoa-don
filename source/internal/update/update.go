@@ -5,10 +5,10 @@
 //	update/latest.json          {"version":"1.9.0","sha256":"<64 ký tự hex>","size":12345678,"notes":"...","sig":"<chữ ký>"}
 //	update/GKM_NhapHoaDon.exe   file .exe của đúng phiên bản đó
 //
-// "sig" là chữ ký số Ed25519 (base64) trên SignMessage(version, sha256, size), ký bằng khóa bí mật của Gia Khánh Motor
-// cất NGOÀI GitHub; khóa công khai nhúng trong app (PublicKeyB64). Ai chiếm được kho GitHub cũng không làm ra được chữ ký,
-// nên app từ chối mọi bản không có chữ ký đúng. App chỉ cập nhật khi người dùng bấm nút, kiểm tra chữ ký, SHA-256 và
-// chạy thử "-version" của file tải về trước khi thay, giữ lại bản cũ thành GKM_NhapHoaDon.exe.old để quay lại được.
+// Từ 1.9.3 app KHÔNG kiểm tra chữ ký số nữa (Khiêm chọn bỏ 29/11/2026): trường "sig" nếu có thì bỏ qua; vẫn ghi
+// chữ ký khi có khóa để các máy 1.9.0-1.9.2 (còn bắt chữ ký) lên được bản này. App chỉ cập nhật khi người dùng bấm nút,
+// kiểm tra SHA-256, dạng file Windows và chạy thử "-version" của file tải về trước khi thay, giữ lại bản cũ thành
+// GKM_NhapHoaDon.exe.old để quay lại được.
 package update
 
 import (
@@ -35,41 +35,14 @@ import (
 // DefaultRepo là kho mặc định (owner/repo) khi người dùng chưa nhập gì trong màn hình Cập nhật. Có thể đổi khi build bằng -ldflags.
 var DefaultRepo = "bmabongden/gkm-nhap-hoa-don"
 
-// PublicKeyB64 là khóa công khai Ed25519 (base64) dùng để kiểm tra chữ ký bản cập nhật.
-var PublicKeyB64 = "oJXSUXGaZV+cTikvAqoo5hb6DaS14f3co3ciq9tyYMI="
-
 // SignMessage là nội dung được ký cho một bản cập nhật.
 func SignMessage(version, sha string, size int64) []byte {
 	return []byte(fmt.Sprintf("GKM-NhapHoaDon update v1\nversion=%s\nsha256=%s\nsize=%d\n", version, strings.ToLower(sha), size))
 }
 
-// Sign ký bản cập nhật (dùng trong công cụ phát hành, không dùng trong app).
+// Sign ký bản cập nhật (chỉ dùng trong công cụ phát hành để các máy 1.9.0-1.9.2 còn nhận được bản mới).
 func Sign(priv ed25519.PrivateKey, version, sha string, size int64) string {
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, SignMessage(version, sha, size)))
-}
-
-// verify kiểm tra chữ ký số của latest.json; sai hoặc thiếu thì không được cài.
-func (u *Updater) verify(in *Info) error {
-	pub, err := u.pubKey()
-	if err != nil {
-		return err
-	}
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(in.Sig))
-	if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, SignMessage(in.Version, in.SHA256, in.Size), sig) {
-		return fmt.Errorf("bản %s trên kho không có chữ ký số hợp lệ của Gia Khánh Motor nên app KHÔNG cài (có thể kho bị người lạ sửa); hãy báo người hỗ trợ", in.Version)
-	}
-	return nil
-}
-
-func (u *Updater) pubKey() (ed25519.PublicKey, error) {
-	if len(u.PublicKey) == ed25519.PublicKeySize {
-		return u.PublicKey, nil
-	}
-	b, err := base64.StdEncoding.DecodeString(PublicKeyB64)
-	if err != nil || len(b) != ed25519.PublicKeySize {
-		return nil, errors.New("app thiếu khóa kiểm tra chữ ký nên không cập nhật được")
-	}
-	return ed25519.PublicKey(b), nil
 }
 
 const (
@@ -119,8 +92,6 @@ type Updater struct {
 	ExePath func() (string, error)
 	// Smoke chạy thử file mới và xác nhận nó báo đúng phiên bản (mặc định chạy "<file> -version").
 	Smoke func(path, wantVersion string) error
-	// PublicKey thay khóa nhúng sẵn (chỉ dùng khi thử nghiệm).
-	PublicKey ed25519.PublicKey
 }
 
 func (u *Updater) base() string {
@@ -207,13 +178,7 @@ func (u *Updater) Check(ctx context.Context) (*Info, error) {
 	if in.Size <= 0 || in.Size > maxExeSize {
 		return nil, errors.New("latest.json ghi kích thước file không hợp lệ")
 	}
-	newer := Newer(in.Version, u.Current)
-	if newer {
-		if err := u.verify(&in); err != nil {
-			return nil, err
-		}
-	}
-	in.Newer = newer
+	in.Newer = Newer(in.Version, u.Current)
 	return &in, nil
 }
 
@@ -225,9 +190,6 @@ func (u *Updater) Download(ctx context.Context, info *Info) (string, error) {
 	}
 	if !info.Newer {
 		return "", errors.New("không có bản mới hơn để cập nhật")
-	}
-	if err := u.verify(info); err != nil {
-		return "", err
 	}
 	cur, err := u.exe()
 	if err != nil {
