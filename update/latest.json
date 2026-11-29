@@ -1,7 +1,6 @@
 {
-  "version": "1.9.1",
-  "sha256": "2e178933be43bb43c336e4b9ddca9f62f34d256ab1bc2f683d3e910f58d763d6",
-  "size": 11980800,
-  "notes": "Bản 1.9.1: đổi khóa chữ ký số bản cập nhật; từ nay phát hành tự động khi gộp vào main.",
-  "sig": "j2T4iEf87bM6lmeWS2phnX9hwG+jV8T/EsGJLlz9M9l1Tg4N4LHUK/H8XkPq2Ds04oQLJFV6vd+0id1DVl1BBQ=="
+  "version": "1.9.3",
+  "sha256": "4c3e35a8486b4bb5f76983c9a5b51233aea75b38f5a0726411f7451031551835",
+  "size": 11307008,
+  "notes": "Bản 1.9.3: bỏ chữ ký số bản cập nhật (gồm cả 1.9.2)"
 }
