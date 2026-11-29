@@ -397,3 +397,58 @@ func TestProfileFLastTableSLLay(t *testing.T) {
 		t.Fatalf("tiêu đề lặp bị hiểu nhầm: %v %+v", err, p3)
 	}
 }
+
+// Hóa đơn KiotViet 28/11/2026: hàng tặng (mua 20 tặng 2) ghi "Giảm giá %" = 0 nhưng "Giảm giá" (số tiền) = đơn giá,
+// "Giá bán" = 0. App từng nhận đó là hàng thường và tính đủ tiền (Khiêm 28/11/2026).
+func TestKiotVietFreeGoodsByAmount(t *testing.T) {
+	name := "Mau 10 - KiotViet hang tang HD048484_KV28112026-112211-786.xlsx"
+	g, _, err := ReadGridAny(read(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, err := ParseAll(g, Options{SourceName: name})
+	if err != nil || len(parts) != 1 {
+		t.Fatalf("%v %d", err, len(parts))
+	}
+	p := parts[0]
+	rows := p.OutputRows()
+	if len(rows) != 16 || len(p.Errors) != 0 || len(p.Warnings) != 1 { // 1 = cảnh báo chung "mẫu chưa có kết quả mẫu"
+		t.Fatalf("dòng %d, lỗi %v, cảnh báo %v", len(rows), p.Errors, p.Warnings)
+	}
+	free, total := 0, 0.0
+	for _, r := range rows {
+		q, _ := r.Qty.Float()
+		ck, _ := r.CK.Float()
+		if ck == 100 {
+			free++
+			if q != 2 {
+				t.Errorf("dòng tặng %s có SL %v, cần 2", r.Code, r.Qty.S)
+			}
+		}
+		total += q * r.Price * (1 - ck/100)
+	}
+	if free != 5 {
+		t.Fatalf("%d dòng giảm 100%%, cần 5", free)
+	}
+	if total != 7088600 {
+		t.Fatalf("tổng tiền sau giảm %v, hóa đơn 7.088.600", total)
+	}
+	if p.SuggestedName() != "NhapHang_HD048484_28112026.xlsx" {
+		t.Fatalf("tên file %s", p.SuggestedName())
+	}
+	if rows[1].Kind != KindPromo || rows[1].CK.S != "100" {
+		t.Fatalf("dòng 2 phải là hàng tặng: %+v", rows[1])
+	}
+}
+
+func TestDateFromFileName(t *testing.T) {
+	for in, want := range map[string]string{
+		"ChiTietHoaDon_HD048484_KV28112026-112211-786.xlsx": "28112026",
+		"x_KV01012027.xlsx": "01012027",
+		"x_KV32112026.xlsx": "", "x_KV28132026.xlsx": "", "HD048484.xlsx": "", "": "",
+	} {
+		if got, _ := dateFromFileName(in); got != want {
+			t.Errorf("%q: %q, cần %q", in, got, want)
+		}
+	}
+}

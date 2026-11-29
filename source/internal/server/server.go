@@ -492,7 +492,7 @@ func (a *App) handleConvert(w http.ResponseWriter, r *http.Request) {
 	var resp *ConvertResp
 	if msg != "" {
 		resp = failResp(name, msg)
-	} else if parts, err := core.ParseAll(g, core.Options{}); err != nil {
+	} else if parts, err := core.ParseAll(g, core.Options{SourceName: name}); err != nil {
 		resp = failResp(name, parseMsg(err))
 	} else {
 		results := map[string]*entry{} // chỉ giữ 1 hóa đơn (file), có thể gồm nhiều toa

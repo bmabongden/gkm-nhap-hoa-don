@@ -50,7 +50,7 @@ func setup(t *testing.T, cur string, f *fakeRepo, cfg Config) (*Updater, string)
 	}
 	u := &Updater{Current: cur, BaseURL: srv.URL, Cfg: func() Config { return cfg },
 		ExePath: func() (string, error) { return exe, nil },
-		Smoke:   func(path, want string) error { return nil }, PublicKey: testPriv.Public().(ed25519.PublicKey)}
+		Smoke:   func(path, want string) error { return nil }}
 	return u, exe
 }
 
@@ -185,53 +185,24 @@ func TestNotPE(t *testing.T) {
 	}
 }
 
-// Bản cập nhật không có chữ ký, chữ ký của khóa khác, hoặc latest.json bị sửa sau khi ký: app không được cài.
-func TestSignatureRequired(t *testing.T) {
+// Từ 1.9.3 không bắt chữ ký: bản không có chữ ký hoặc chữ ký lạ vẫn cài được (SHA-256 vẫn phải đúng).
+func TestSignatureNotRequired(t *testing.T) {
 	e := fakeExe("new")
-	other := ed25519.NewKeyFromSeed([]byte("ke-gian-seed-0123456789abcdefghi"))
-	good := manifestFor("1.6.0", e)
-	cases := map[string]map[string]any{}
 	m := manifestFor("1.6.0", e)
 	delete(m, "sig")
-	cases["thiếu chữ ký"] = m
-	m = manifestFor("1.6.0", e)
-	m["sig"] = Sign(other, "1.6.0", m["sha256"].(string), int64(len(e)))
-	cases["khóa lạ"] = m
-	m = manifestFor("1.6.0", e)
-	m["version"] = "1.7.0"
-	cases["sửa phiên bản sau khi ký"] = m
-	m = manifestFor("1.6.0", e)
-	m["sig"] = "!!!"
-	cases["chữ ký hỏng"] = m
-	for name, man := range cases {
+	m2 := manifestFor("1.6.0", e)
+	m2["sig"] = "!!!"
+	for name, man := range map[string]map[string]any{"thiếu chữ ký": m, "chữ ký hỏng": m2} {
 		t.Run(name, func(t *testing.T) {
-			u, exe := setup(t, "1.5.0", &fakeRepo{manifest: man, exe: e}, Config{Repo: "acme/gkm"})
-			if _, err := u.Check(context.Background()); err == nil || !strings.Contains(err.Error(), "chữ ký") {
-				t.Fatalf("phải từ chối: %v", err)
+			u, _ := setup(t, "1.5.0", &fakeRepo{manifest: man, exe: e}, Config{Repo: "acme/gkm"})
+			info, err := u.Check(context.Background())
+			if err != nil || !info.Newer {
+				t.Fatalf("phải nhận bản mới: %v", err)
 			}
-			// gọi thẳng Download với thông tin giả cũng phải bị chặn
-			info := &Info{Version: man["version"].(string), SHA256: man["sha256"].(string), Size: int64(len(e)), Newer: true}
-			if s, ok := man["sig"].(string); ok {
-				info.Sig = s
-			}
-			if _, err := u.Download(context.Background(), info); err == nil {
-				t.Fatal("Download phải từ chối bản không có chữ ký hợp lệ")
-			}
-			if b, _ := os.ReadFile(exe); string(b) != string(fakeExe("old")) {
-				t.Fatal("file đang chạy bị đụng")
+			if _, err := u.Download(context.Background(), info); err != nil {
+				t.Fatalf("phải tải được: %v", err)
 			}
 		})
-	}
-	u, _ := setup(t, "1.5.0", &fakeRepo{manifest: good, exe: e}, Config{Repo: "acme/gkm"})
-	if info, err := u.Check(context.Background()); err != nil || !info.Newer {
-		t.Fatalf("bản ký đúng phải cài được: %v", err)
-	}
-}
-
-// Khóa công khai nhúng trong app phải đọc được.
-func TestEmbeddedPublicKey(t *testing.T) {
-	if _, err := (&Updater{}).pubKey(); err != nil {
-		t.Fatal(err)
 	}
 }
 

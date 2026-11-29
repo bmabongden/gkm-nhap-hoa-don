@@ -1,8 +1,7 @@
-# Kiểm tra bản cập nhật online mỗi khi main thay đổi.
-# Cách chính (từ 1.9.1): trợ lý AI build + ký bản mới ngay trong PR nâng phiên bản (khóa bí mật nằm trong
-# thư mục dự án GKM/khoa_ky_cap_nhat/, không lên GitHub), nên khi bấm Merge là phát hành xong và việc này
-# không phải làm gì. Dự phòng: nếu PR quên update/ mà repo có secret GKM_SIGN_KEY thì việc này tự build,
-# ký rồi commit update/ lên main; không có secret thì báo lỗi để biết cần ký.
+# Phát hành bản cập nhật online mỗi khi main thay đổi: nếu phiên bản trong source/cmd/gkm/main.go mới hơn
+# update/latest.json thì build, ghi update/ rồi commit lên main. Bấm Merge PR nâng phiên bản là xong.
+# Từ 1.9.3 app không kiểm tra chữ ký số nữa. Nếu repo có secret GKM_SIGN_KEY thì vẫn ký thêm để máy còn chạy
+# 1.9.0-1.9.2 lên được; không có secret thì phát hành không chữ ký (máy 1.9.0-1.9.2 phải chép đè .exe một lần).
 name: Phat hanh ban moi
 
 on:
@@ -44,15 +43,19 @@ jobs:
         env:
           SIGN_KEY: ${{ secrets.GKM_SIGN_KEY }}
         run: |
-          [ -n "$SIGN_KEY" ] || { echo "::error::Ban moi chua duoc ky: PR nang phien ban phai kem update/ (tro ly AI ky bang build/publish_update.sh), hoac them secret GKM_SIGN_KEY"; exit 1; }
           export GOTOOLCHAIN=local
           bash build/build.sh
-          KEY="$RUNNER_TEMP/gkm_update_ed25519.key"
-          umask 077; printf '%s\n' "$SIGN_KEY" > "$KEY"
-          # Ghi chú = dòng tiêu đề commit (ví dụ "Bản 1.9.1: ..."), bỏ dòng "Merge pull request".
+          # Ghi chú = dòng tiêu đề commit (ví dụ "Bản 1.9.3: ..."), bỏ dòng "Merge pull request".
           NOTES=$(git log -1 --format=%B | grep -v '^Merge pull request' | grep -v '^$' | head -1)
-          GKM_SIGN_KEY="$KEY" bash build/publish_update.sh "${NOTES:-Bản ${{ steps.ban.outputs.version }}}"
-          rm -f "$KEY"
+          if [ -n "$SIGN_KEY" ]; then
+            KEY="$RUNNER_TEMP/gkm_update_ed25519.key"
+            umask 077; printf '%s\n' "$SIGN_KEY" > "$KEY"
+            GKM_SIGN_KEY="$KEY" bash build/publish_update.sh "${NOTES:-Bản ${{ steps.ban.outputs.version }}}"
+            rm -f "$KEY"
+          else
+            echo "::warning::Khong co secret GKM_SIGN_KEY: phat hanh khong chu ky (may 1.9.0-1.9.2 phai chep de .exe bang tay mot lan)"
+            bash build/publish_update.sh "${NOTES:-Bản ${{ steps.ban.outputs.version }}}"
+          fi
 
       - name: Dua ban cap nhat len main
         if: steps.ban.outputs.can == 'true'

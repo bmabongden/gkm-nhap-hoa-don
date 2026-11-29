@@ -189,3 +189,18 @@ Khiêm duyệt "làm đủ 5 bước".
 - Khóa ký cũ bị mất, Khiêm chọn tạo khóa mới. Khóa công khai mới gắn trong app 1.9.1; khóa bí mật nằm ở `GKM/khoa_ky_cap_nhat/gkm_update_ed25519.key` trong thư mục dự án, không lên GitHub.
 - Máy đang chạy 1.9.0 không nhận được bản ký bằng khóa mới, phải chép đè `GKM_NhapHoaDon.exe` bản 1.9.1 bằng tay một lần. Từ 1.9.1 cập nhật online lại bình thường.
 - Phát hành: trợ lý AI nâng `version`, chạy `build/build.sh` rồi `build/publish_update.sh "<ghi chú>"`, đưa `update/` vào PR. Khiêm bấm Merge là các máy nhận bản mới.
+
+## 19. Cập nhật 28/11/2026: hàng tặng ghi bằng số tiền, ngày từ tên file (app 1.9.2)
+
+Khiêm báo (hóa đơn KiotViet `ChiTietHoaDon_HD048484_KV28112026-112211-786.xlsx`, file app xuất `NhapHang_HD048484_khongngay.xlsx`): sản phẩm mua 20 tặng 2 bị app tính tiền cả dòng tặng.
+- **Nguyên nhân**: dòng tặng của KiotViet có `Giảm giá %` = 0, `Giảm giá` (số tiền) = đơn giá, `Giá bán` = 0, `Thành tiền` = 0. App chỉ đọc cột %, nên coi là hàng thường, đơn giá 31.500, không có giảm giá.
+- **Quy tắc mới**: khi hóa đơn có cả `Đơn giá` và `Giá bán`/`Giảm giá` (số tiền) mà cột % của dòng bằng 0 hoặc trống, app đổi `Giảm giá` (số tiền/đơn vị) hoặc `Đơn giá - Giá bán` thành % của đơn giá (làm tròn 2 chữ số). Chỉ chấp nhận khi khớp với `Giá bán` hoặc `Thành tiền ÷ SL` (sai số 0,2%); cột `Giảm giá` ghi tổng tiền của dòng cũng nhận ra được. Không đối chiếu được thì cảnh báo và bắt xác nhận. Dòng đã có % riêng khác 0 thì giữ nguyên.
+- Kết quả giữ quy tắc 1.8.2 cho dòng giảm 100%: ghi **giá gốc và Giảm giá (%) = 100** (tiền = 0), xếp loại khuyến mại. Hóa đơn HD048484: 11 dòng thường + 5 dòng tặng, tổng sau giảm 7.088.600 đ khớp hóa đơn.
+- **Tên file**: hóa đơn KiotViet không có ngày trong sheet, nhưng tên file có `_KV<ddMMyyyy>-<hhmmss>`; ngày này (ngày xuất file) chỉ dùng để đặt tên, không đưa vào dấu vân tay chống xuất trùng. Hóa đơn HD048484 ra `NhapHang_HD048484_28112026.xlsx` thay vì `..._khongngay.xlsx`. Mẫu 9 (không có ngày) vẫn `khongngay`.
+- Mẫu thử: `samples/Mau 10 - KiotViet hang tang HD048484_KV28112026-112211-786.xlsx`.
+
+## 20. Cập nhật 29/11/2026: bỏ chữ ký số bản cập nhật (app 1.9.3)
+
+- Khiêm chọn bỏ khóa ký ("đưa thẳng lên git"). Từ 1.9.3 app không kiểm tra trường `sig` trong `update/latest.json`; vẫn kiểm tra SHA-256, kích thước, dạng file Windows và chạy thử `-version`.
+- Phát hành: PR nâng `const version`, bấm Merge, GitHub Actions build và đưa `update/` lên. Không cần khóa. Nếu repo có secret `GKM_SIGN_KEY` thì vẫn ký thêm để máy đang chạy 1.9.0-1.9.2 tự lên 1.9.3; không có thì các máy đó phải chép đè file .exe một lần.
+- Bù lại: bảo vệ tài khoản GitHub bằng đăng nhập hai bước.
