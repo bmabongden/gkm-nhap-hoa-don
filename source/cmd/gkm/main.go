@@ -18,7 +18,7 @@ import (
 	"gkm/internal/update"
 )
 
-const version = "1.9.3"
+const version = "1.9.4"
 
 //go:embed template.xlsx
 var embeddedTemplate []byte
