@@ -1,6 +1,6 @@
 {
-  "version": "1.9.3",
-  "sha256": "4c3e35a8486b4bb5f76983c9a5b51233aea75b38f5a0726411f7451031551835",
-  "size": 11307008,
-  "notes": "Bản 1.9.3: bỏ chữ ký số bản cập nhật (gồm cả 1.9.2)"
+  "version": "1.9.4",
+  "sha256": "9da6f0df60afde78b242cc8791da87c10d78769e80c5355992748577fe959f6a",
+  "size": 11310592,
+  "notes": "Bản 1.9.4: đọc cột Giá sau CK làm đơn giá"
 }
