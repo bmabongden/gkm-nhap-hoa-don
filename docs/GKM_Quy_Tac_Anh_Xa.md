@@ -204,3 +204,10 @@ Khiêm báo (hóa đơn KiotViet `ChiTietHoaDon_HD048484_KV28112026-112211-786.x
 - Khiêm chọn bỏ khóa ký ("đưa thẳng lên git"). Từ 1.9.3 app không kiểm tra trường `sig` trong `update/latest.json`; vẫn kiểm tra SHA-256, kích thước, dạng file Windows và chạy thử `-version`.
 - Phát hành: PR nâng `const version`, bấm Merge, GitHub Actions build và đưa `update/` lên. Không cần khóa. Nếu repo có secret `GKM_SIGN_KEY` thì vẫn ký thêm để máy đang chạy 1.9.0-1.9.2 tự lên 1.9.3; không có thì các máy đó phải chép đè file .exe một lần.
 - Bù lại: bảo vệ tài khoản GitHub bằng đăng nhập hai bước.
+
+## 21. Cập nhật 15/12/2026: cột "Giá sau CK" (app 1.9.4)
+
+- Phiếu giao hàng chỉ có một cột giá ghi "Giá sau CK" (Khiêm 15/12/2026: đó là đơn giá duy nhất của toa): dùng cột này làm đơn giá. Nhãn nhận: giá sau CK, giá sau chiết khấu, đơn giá sau CK/chiết khấu/giảm giá, ĐG sau CK, giá đã CK, đơn giá đã CK.
+- Chỉ dùng khi hóa đơn không có cột Đơn giá/Giá/Đơn giá bán nào; có thì quy tắc cũ (giá gốc + % CK) giữ nguyên.
+- Thêm nhãn "Tổng Thành Tiền" cho cột thành tiền; phiếu không có nhãn dòng tổng thì lấy số ngay dưới dòng hàng cuối ở cột thành tiền; ngày lấy từ câu "ngày .. tháng .. năm ..".
+- Tổng phiếu mẫu lạ tròn nghìn và lệch dưới 500 đ so với tổng các dòng thì coi là khớp (phiếu làm tròn).

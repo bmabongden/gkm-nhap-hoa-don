@@ -177,6 +177,7 @@ func runExtra(read func(name string) ([]byte, error), template []byte) []SelfTes
 		{8, "Mau 8 - Phieu giao hang MISA nghin dong.xlsx", ProfileX, 12, "NhapHang_BH01489_13112026.xlsx", 250000, 0},
 		{9, "Mau 9 - KiotViet don gia goc giam gia phan tram.xlsx", ProfileX, 12, "NhapHang_HD086017_khongngay.xlsx", 40100, 0},
 		{10, "Mau 10 - KiotViet hang tang HD048484_KV28112026-112211-786.xlsx", ProfileX, 16, "NhapHang_HD048484_28112026.xlsx", 31500, 0},
+		{11, "Mau 11 - Phieu giao hang Gia sau CK.xlsx", ProfileX, 20, "NhapHang_HoaDon_11122026.xlsx", 17600, 0},
 	}
 	var out []SelfTestResult
 	for _, c := range cases {

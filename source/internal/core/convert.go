@@ -149,10 +149,16 @@ var headerAliases = map[string]string{
 	"đv": "unit", "dvt": "unit", "đvt": "unit", "đơn vị": "unit", "đơn vị tính": "unit",
 	"số lượng": "qty", "sl": "qty", "s.lượng": "qty", "số lg": "qty", "slượng": "qty", "số lượng thực xuất": "qty", "sl đặt hàng": "qty", "sl đặt": "qty", "số lượng đặt": "qty", "sl xuất": "qty", "sl lấy": "qty", "số lượng lấy": "qty", "sl thực lấy": "qty",
 	"đơn giá": "price", "đg": "price", "giá": "price", "đơn giá bán": "price", "đ.giá": "price", "giá bán": "price", "đg bán": "price",
-	"thành tiền": "amount", "t.tiền": "amount", "thành tiền (vnđ)": "amount",
+	"thành tiền": "amount", "t.tiền": "amount", "thành tiền (vnđ)": "amount", "tổng thành tiền": "amount",
 	"ck(%)": "ck", "giá net": "net",
 	"giảm giá %": "ck", "giảm giá (%)": "ck", "ck %": "ck", "ck%": "ck", "% ck": "ck", "chiết khấu %": "ck", "chiết khấu (%)": "ck", "tỷ lệ ck": "ck", "tỷ lệ ck (%)": "ck", "% giảm giá": "ck",
 	"hiệu": "brand", "nhãn hiệu": "brand", "hãng": "brand", "thương hiệu": "brand",
+}
+
+// Nhãn cột giá đã trừ chiết khấu, chỉ dùng khi hóa đơn không có cột đơn giá nào khác.
+var priceAfterCKLabels = []string{
+	"giá sau ck", "giá sau chiết khấu", "đơn giá sau ck", "đơn giá sau chiết khấu", "giá sau giảm giá", "đơn giá sau giảm giá",
+	"giá sau ck (vnđ)", "đg sau ck", "giá đã ck", "đơn giá đã ck", "đg đã ck", "giá sau khi ck", "giá sau khi chiết khấu",
 }
 
 // Giới hạn kích thước sheet hợp lý của một hóa đơn; vượt quá thì coi là file hỏng (tránh quét hàng tỷ ô).
@@ -199,6 +205,16 @@ func headerAt(g *Grid, r int) (canon map[string]int, raw map[string]int, ok bool
 	if c, ok := raw["đơn giá"]; ok {
 		if _, ok2 := raw["giá bán"]; ok2 {
 			canon["price"] = c
+		}
+	}
+	// Hóa đơn chỉ có một cột giá và cột đó ghi rõ là giá sau chiết khấu ("Giá sau CK"...): đó là đơn giá duy nhất của
+	// toa, dùng làm đơn giá (Khiêm 15/12/2026). Có cột "Đơn giá" thật thì không dùng, đơn giá gốc + % CK vẫn ưu tiên.
+	if canon["price"] == 0 {
+		for _, k := range priceAfterCKLabels {
+			if c, ok := raw[k]; ok {
+				canon["price"] = c
+				break
+			}
 		}
 	}
 	if canon["code"] == 0 {
@@ -697,6 +713,33 @@ func readMeta(g *Grid, prof string, cm colMap, hr int) Meta {
 		m.TongTienHang = fptr(after(func(t string) bool {
 			return strings.HasPrefix(t, "tổng toa") || strings.HasPrefix(t, "tổng tiền hàng") || strings.HasPrefix(t, "cộng tiền hàng") || strings.HasPrefix(t, "tổng số tiền")
 		}, true))
+		// Phiếu giao hàng không có nhãn dòng tổng: ngày ghi ở chân phiếu ("..., ngày 11 tháng 12 năm 2026") và số tổng nằm
+		// ngay dưới dòng hàng cuối, ở cột thành tiền (mã hàng trống).
+		if m.Ngay == "" {
+			for _, k := range pos {
+				if k[0] <= hr || g.Cells[k].Num {
+					continue
+				}
+				if mm := reDateWords.FindStringSubmatch(normText(g.Cells[k].S)); mm != nil {
+					m.Ngay = padDate(mm[1], mm[2], mm[3])
+					break
+				}
+			}
+		}
+		if m.TongTienHang == nil && cm.amount > 0 {
+			last := 0
+			for r := hr + 1; r <= g.MaxRow; r++ {
+				if !g.At(r, cm.code).Empty() {
+					last = r
+				}
+			}
+			for r := last + 1; last > 0 && r <= last+2 && r <= g.MaxRow; r++ {
+				if f, ok := g.At(r, cm.amount).Float(); ok && g.At(r, cm.code).Empty() && g.At(r, cm.qty).Empty() {
+					m.TongTienHang = &f
+					break
+				}
+			}
+		}
 	case ProfileF:
 		// ngày: ô ngày nằm trong khối ngay trên bảng (sau bảng trước đó nếu file có nhiều bảng)
 		for _, k := range pos {
@@ -970,7 +1013,16 @@ func check(p *Parsed) []Check {
 			missing("Tổng tiền hàng")
 			break
 		}
-		add("Tổng tiền hàng", math.Abs(sumAmt-*m.TongTienHang) < 0.5, fmt.Sprintf("tính %s / hóa đơn %s (đơn vị trên hóa đơn)", vnNum(sumAmt), vnNum(*m.TongTienHang)))
+		tot := *m.TongTienHang
+		diff := math.Abs(sumAmt - tot)
+		detail := fmt.Sprintf("tính %s / hóa đơn %s (đơn vị trên hóa đơn)", vnNum(sumAmt), vnNum(tot))
+		ok := diff < 0.5
+		// Phiếu giao hàng mẫu lạ hay làm tròn tổng đến nghìn đồng (tổng các dòng 23.910.960, phiếu ghi 23.911.000): lệch dưới
+		// 500 đ mà tổng phiếu tròn nghìn thì coi là khớp, mọi dòng vẫn phải đúng SL × đơn giá (Khiêm 15/12/2026).
+		if !ok && p.Profile == ProfileX && diff < 500 && math.Mod(tot, 1000) == 0 {
+			ok, detail = true, detail+"; phiếu làm tròn tổng đến nghìn đồng"
+		}
+		add("Tổng tiền hàng", ok, detail)
 		res = append(res, m.Tail...)
 	case ProfileC:
 		if m.TongTienHang == nil {
